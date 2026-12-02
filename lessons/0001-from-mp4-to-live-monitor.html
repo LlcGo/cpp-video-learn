@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>第 1 课：从本地 MP4 到实时监控</title>
+  <link rel="stylesheet" href="../assets/lesson.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,500;8..60,600&display=swap" rel="stylesheet" />
+</head>
+<body>
+  <main class="wrap">
+    <p class="kicker">Lesson 0001 · 对接你已有的 FFmpeg + SDL</p>
+    <h1>从本地 MP4 到实时监控</h1>
+    <p class="lede">
+      目标只有一个：看清「你已经会的播放器」和「手机上看监控」差在哪一层——
+      这样下一课改代码时，你知道该动输入与缓冲，而不是重写整个解码。
+    </p>
+
+    <div class="note">
+      任务锚点：做能<strong>实时查看监控</strong>的手机 App（C++ 核心）。
+      你已具备：C++ + FFmpeg + SDL 播本地 MP4（播放/暂停）。
+    </div>
+
+    <h2>1. 你已经在跑的流水线</h2>
+    <p>本地 MP4 本质是<strong>点播（VOD）</strong>：数据在磁盘上，可以慢一点读，也可以停住再继续。</p>
+    <div class="pipeline">
+      <div class="step">文件 → <strong>demux</strong> → 压缩包 → <strong>decode</strong> → 帧 → <strong>SDL</strong></div>
+    </div>
+    <p>
+      「暂停」在点播里很自然：解码时钟停，画面停在当前帧，文件还在。
+      监控预览里，「停」通常意味着<strong>不再拉实时流</strong>（或冻结最后一帧做 UI），
+      而不是「录像带停在某一秒」——因为摄像头还在往前拍。
+    </p>
+
+    <h2>2. 监控画面从哪来</h2>
+    <p>
+      安防设备里，常见分工是：
+      <strong>ONVIF</strong> 等协议帮你配置/发现设备、拿到流地址；
+      <strong>真正送画面</strong>的媒体路径，大多仍是 <strong>RTSP 控制 + RTP 载荷</strong>
+      （见 <a href="https://www.onvif.org/specs/stream/ONVIF-Streaming-Spec.pdf">ONVIF Streaming Spec</a> 的控制面/媒体面分层）。
+    </p>
+    <p>
+      对你现有 FFmpeg 技能来说，第一步往往是：把输入从
+      <code>video.mp4</code> 换成
+      <code>rtsp://hostname[:port]/path</code>。
+      FFmpeg 把 RTSP 作为 demuxer 处理，并可用
+      <code>rtsp_transport</code> 选择下层传输（如 <code>udp</code> / <code>tcp</code>）——
+      官方说明见
+      <a href="https://ffmpeg.org/ffmpeg-protocols.html#rtsp">FFmpeg Protocols: RTSP</a>。
+    </p>
+
+    <div class="diff-grid">
+      <section class="diff">
+        <h3>点播（你做过的）</h3>
+        <ul>
+          <li>输入：本地文件</li>
+          <li>可预读、可 seek</li>
+          <li>缓冲多一点 → 更顺</li>
+          <li>目标：完整、流畅播完</li>
+        </ul>
+      </section>
+      <section class="diff">
+        <h3>实时监控（你要做的）</h3>
+        <ul>
+          <li>输入：网络 live 流</li>
+          <li>通常不能随意「倒带实时」</li>
+          <li>缓冲多一点 → 更「晚」</li>
+          <li>目标：尽快看到「现在」</li>
+        </ul>
+      </section>
+    </div>
+
+    <h2>3. 延迟：监控里的主矛盾</h2>
+    <p>
+      点播里，多缓冲几秒常是优点。实时监看里，多缓冲几秒就是「你看到的是过去」。
+      FFmpeg 输入侧有降低分析/缓冲延迟的方向，例如格式选项里的
+      <code>fflags nobuffer</code>（减少初始输入分析引入的缓冲延迟）——见
+      <a href="https://www.ffmpeg.org/ffmpeg-formats.html">FFmpeg Formats</a>。
+      传输上，UDP 往往更利于低延迟，TCP 更利于穿透与可靠；二者是权衡，不是绝对对错
+      （同样写在 RTSP 协议文档的 <code>rtsp_transport</code> 选项里）。
+    </p>
+    <div class="warn">
+      本课不要求你立刻改出低延迟参数组合。先建立判断：
+      <strong>实时链路默认怀疑「多余的队列」</strong>。
+    </div>
+
+    <h2>4. 手机 App 里，C++ 站哪一层</h2>
+    <p>一条务实的分层（后续课会落到具体平台）：</p>
+    <div class="pipeline">
+      <div class="step"><strong>UI / 权限 / 生命周期</strong> · Java/Kotlin 或 Swift（或跨端壳）</div>
+      <div class="step"><strong>C++ 核心</strong> · 拉流、解复用、解码策略、丢帧与会话状态</div>
+      <div class="step"><strong>显示出口</strong> · 桌面先 SDL；Android 目标常是硬解 + Surface（MediaCodec / NDK）</div>
+    </div>
+    <p>
+      也就是说：你已有的 FFmpeg 经验会进「C++ 核心」；
+      SDL 适合继续在桌面验证 RTSP；手机上最终显示出口会换成平台 Surface，而不是永远 SDL。
+    </p>
+
+    <h2>5. 小练习（检索）</h2>
+    <div class="quiz" data-quiz>
+      <p><strong>实时监控预览</strong>更应该优先保证哪一项？</p>
+      <button type="button" data-correct="false">完整播完所有历史画面</button>
+      <button type="button" data-correct="true">尽快显示最新可用画面</button>
+      <button type="button" data-correct="false">尽量加大输入侧缓冲量</button>
+      <p class="feedback" aria-live="polite"></p>
+    </div>
+    <p class="cite">
+      三个选项字数对齐，避免靠长短猜答案。答完后，用自己的话向老师（本对话）复述：
+      点播暂停 vs 监控停流差在哪里。
+    </p>
+
+    <h2>本课主源</h2>
+    <p>
+      请先读这一页（可只读 RTSP 一节 + transport 选项）：
+      <a href="https://ffmpeg.org/ffmpeg-protocols.html#rtsp"><strong>FFmpeg Protocols — RTSP</strong></a>。
+      它是你下一课「用现有播放器骨架打开一路 RTSP」时的参数词典。
+    </p>
+
+    <div class="note">
+      有任何一句不清楚，直接在对话里追问——我就是你的老师。
+      下一课会在桌面用你熟悉的 FFmpeg 路径，把输入换成 RTSP 做一次「能看见监控流」的验证。
+    </div>
+
+    <nav class="footer-nav">
+      参考一页纸：
+      <a href="../reference/live-vs-vod-pipeline.html">点播 vs 实时监控流水线</a>
+      · 资源清单：<a href="../RESOURCES.md">RESOURCES.md</a>
+      · 任务：<a href="../MISSION.md">MISSION.md</a>
+    </nav>
+  </main>
+  <script type="module" src="../assets/quiz.js"></script>
+</body>
+</html>

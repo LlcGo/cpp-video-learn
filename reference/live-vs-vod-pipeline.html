@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>参考：点播 vs 实时监控流水线</title>
+  <link rel="stylesheet" href="../assets/lesson.css" />
+</head>
+<body>
+  <main class="wrap">
+    <p class="kicker">Reference</p>
+    <h1>点播 vs 实时监控流水线</h1>
+    <p class="lede">从本地 MP4 播放器走到监控预览时，对照用的一页纸。</p>
+
+    <h2>你已经熟悉的点播链</h2>
+    <div class="pipeline">
+      <div class="step"><strong>打开</strong> · 本地文件 / 磁盘读</div>
+      <div class="step"><strong>解复用</strong> · demux（容器 → 压缩包）</div>
+      <div class="step"><strong>解码</strong> · decode（压缩包 → 帧）</div>
+      <div class="step"><strong>显示</strong> · SDL / 窗口</div>
+      <div class="step"><strong>控制</strong> · 播放 / 暂停（可停在「现在这一帧」）</div>
+    </div>
+
+    <h2>实时监控链（第一目标）</h2>
+    <div class="pipeline">
+      <div class="step"><strong>发现/配置</strong> · 往往 ONVIF 或手工填 URI（后置）</div>
+      <div class="step"><strong>控制面</strong> · RTSP：DESCRIBE / SETUP / PLAY / TEARDOWN</div>
+      <div class="step"><strong>媒体面</strong> · RTP（压缩视频/音频载荷）</div>
+      <div class="step"><strong>解复用</strong> · 仍可走 FFmpeg（打开 <code>rtsp://…</code>）</div>
+      <div class="step"><strong>解码 + 显示</strong> · 桌面可先 SDL；手机侧目标多为硬解 + Surface</div>
+      <div class="step"><strong>策略</strong> · 压缓冲、可丢旧帧；停流 ≈ 断会话，不是「停在当前文件位置」</div>
+    </div>
+
+    <h2>关键对照</h2>
+    <ul>
+      <li><strong>输入</strong>：file → <code>rtsp://host/path</code>（见 FFmpeg RTSP 文档）</li>
+      <li><strong>传输</strong>：可靠读盘 → UDP（更低延迟）或 TCP（更稳，常穿防火墙）</li>
+      <li><strong>目标</strong>：完整播完 → 尽快看到「现在」</li>
+      <li><strong>App 分层</strong>：C++ 核心吃流/解码；手机 UI / Surface / 权限在平台层</li>
+    </ul>
+
+    <p class="cite">来源锚点：FFmpeg RTSP 协议页；RFC 2326 / 3550；ONVIF Streaming Spec。</p>
+  </main>
+</body>
+</html>
