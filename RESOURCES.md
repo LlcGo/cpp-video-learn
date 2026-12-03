@@ -16,6 +16,12 @@
   官方硬解 API：输入输出缓冲、Surface 渲染路径。Use for: 手机端 C++/NDK 解码与显示的目标接口（相对桌面 SDL）。
 - [Android NDK media (AMediaCodec)](https://developer.android.com/ndk/reference/group/media)
   NDK 侧编解码入口。Use for: App 里 C++ 核心如何调用系统硬解。
+- [MediaMTX Install](https://mediamtx.org/docs/kickoff/install)
+  本地拉起 RTSP/RTMP/… 服务（含 Docker 示例与 `8554` 端口）。Use for: 没有摄像头时搭假监控源。
+- [MediaMTX — Publish with FFmpeg](https://mediamtx.org/docs/publish/ffmpeg)
+  用 FFmpeg 向 MediaMTX 推 RTSP 等。Use for: 桌面验证「能打开 RTSP」的推流侧命令。
+- [ffplay Documentation](https://ffmpeg.org/ffplay.html)
+  官方播放器工具。Use for: 改 C++ 之前先确认 URL 本身可播。
 
 ## Wisdom (Communities)
 

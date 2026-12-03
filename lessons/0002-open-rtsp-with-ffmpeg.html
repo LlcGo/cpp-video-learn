@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>第 2 课：用 FFmpeg 打开一路 RTSP</title>
+  <link rel="stylesheet" href="../assets/lesson.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,500;8..60,600&display=swap" rel="stylesheet" />
+</head>
+<body>
+  <main class="wrap">
+    <p class="kicker">Lesson 0002 · 上一课：点播 → 实时</p>
+    <h1>用 FFmpeg 打开一路 RTSP</h1>
+    <p class="lede">
+      本课的 tangible win：在桌面<strong>亲眼看到</strong>一路 RTSP 出画，并知道同一组选项如何写进你已有的
+      C++ <code>avformat_open_input</code>。先验证流，再改播放器——别反过来。
+    </p>
+
+    <div class="note">
+      承接 <a href="./0001-from-mp4-to-live-monitor.html">第 1 课</a>：监控预览的输入是网络 live，不是本地文件。
+      今天只改「打开输入」这一环。
+    </div>
+
+    <h2>1. 为什么先用 ffprobe / ffplay</h2>
+    <p>
+      摄像头、NVR、自建流服务器的 RTSP 兼容性参差不齐。若命令行都打不开，
+      你的 SDL 播放器也打不开——问题在<strong>流或网络</strong>，不在你的渲染代码。
+      FFmpeg 官方说明：RTSP 选项可在 <code>ffmpeg</code>/<code>ffplay</code> 命令行设置，
+      也可在代码里经 <code>AVOption</code> / <code>avformat_open_input</code> 传入
+      （见 <a href="https://ffmpeg.org/ffmpeg-protocols.html#rtsp">Protocols: RTSP</a>）。
+    </p>
+
+    <h2>2. 你需要一个 URL</h2>
+    <p class="mono">rtsp://hostname[:port]/path</p>
+
+    <h3>路径 A：已有摄像头 / NVR</h3>
+    <p>从设备说明书或 ONVIF 配置里抄出 RTSP 地址（常带账号密码）。先在同一台电脑上测。</p>
+
+    <h3>路径 B：没有摄像头——本地假监控流</h3>
+    <p>用 <a href="https://mediamtx.org/docs/kickoff/install">MediaMTX</a> 起一个 RTSP 服务，再用 FFmpeg 往里推：</p>
+    <div class="pipeline">
+      <div class="step">1) 启动 MediaMTX（文档示例常映射端口 <code>8554</code>）</div>
+      <div class="step">2) 推流（官方推荐当 RTSP client 推）：<br />
+        <code>ffmpeg -re -stream_loop -1 -i file.mp4 -c copy -f rtsp rtsp://localhost:8554/mystream</code>
+      </div>
+      <div class="step">3) 播放：<code>ffplay -rtsp_transport tcp rtsp://localhost:8554/mystream</code></div>
+    </div>
+    <p class="cite">
+      推流命令来自 <a href="https://mediamtx.org/docs/publish/ffmpeg">MediaMTX — Publish with FFmpeg</a>。
+      <code>file.mp4</code> 换成你手头任意短片即可；没有片源时可用 <code>lavfi</code> 测试图案（自行查 FFmpeg lavfi），本课不强制。
+    </p>
+
+    <h2>3. 桌面验证三步</h2>
+    <ol>
+      <li>
+        <strong>探信息</strong>：
+        <code>ffprobe -rtsp_transport tcp "你的rtsp网址"</code>
+        —— 应能看到视频流、编码（常见 H.264）等信息。
+      </li>
+      <li>
+        <strong>看出画</strong>：
+        <code>ffplay -rtsp_transport tcp "你的rtsp网址"</code>
+      </li>
+      <li>
+        <strong>记现象</strong>：卡住？花屏？要很久才出画？下一课才谈低延迟调参；本课只要「能稳定打开」。
+      </li>
+    </ol>
+    <div class="warn">
+      排障时优先试 <code>rtsp_transport=tcp</code>。
+      官方 demuxer 选项里，TCP 表示 RTP 交织在 RTSP 控制通道内，穿防火墙更常见；
+      UDP 往往更利低延迟，但丢包与 NAT 更麻烦（仍见 RTSP 协议页）。
+    </div>
+
+    <h2>4. 搬进你的 C++ 播放器（最小改动）</h2>
+    <p>你原来大概是「路径字符串 → <code>avformat_open_input</code>」。直播只要多做三件事：</p>
+    <div class="pipeline">
+      <div class="step"><strong>网络初始化</strong> · 进程内调用一次 <code>avformat_network_init()</code></div>
+      <div class="step"><strong>选项字典</strong> · <code>av_dict_set(&amp;opts, "rtsp_transport", "tcp", 0)</code></div>
+      <div class="step"><strong>打开 URL</strong> · 把 <code>xxx.mp4</code> 换成 <code>rtsp://…</code>，并把 <code>&amp;opts</code> 传入 <code>avformat_open_input</code></div>
+    </div>
+    <pre class="step" style="white-space:pre-wrap; font-family:var(--font-mono); font-size:0.9rem;">AVDictionary *opts = nullptr;
+av_dict_set(&amp;opts, "rtsp_transport", "tcp", 0);
+AVFormatContext *fmt = nullptr;
+int ret = avformat_open_input(&amp;fmt, "rtsp://127.0.0.1:8554/mystream",
+                             nullptr, &amp;opts);
+av_dict_free(&amp;opts);
+if (ret &lt; 0) { /* 打印 av_strerror，先别碰 SDL */ }</pre>
+    <p>
+      解码 + SDL 显示可以暂时不动。若 open / <code>avformat_find_stream_info</code> 失败，
+      问题仍在输入侧——回到 ffprobe。
+    </p>
+
+    <h2>5. 小练习</h2>
+    <div
+      class="quiz"
+      data-quiz
+      data-ok="正确：rtsp_transport 通过 AVDictionary 传给 avformat_open_input。"
+      data-bad="再想：传输方式是 demux 选项，不是 SDL，也不是过时的 ?tcp 后缀。"
+    >
+      <p><strong>在 C++ 里强制 RTSP 走 TCP，正确做法是？</strong></p>
+      <button type="button" data-correct="false">把tcp参数接到网址后面</button>
+      <button type="button" data-correct="true">通过选项字典传入后再开</button>
+      <button type="button" data-correct="false">只去修改SDL显示层代码</button>
+      <p class="feedback" aria-live="polite"></p>
+    </div>
+    <p class="cite">
+      （旧版 URL 后缀 <code>?tcp</code> 已过时；现代做法是选项字典 / 命令行
+      <code>-rtsp_transport</code>，见 FFmpeg 用户邮件列表与协议文档。）
+    </p>
+
+    <h2>请你动手完成</h2>
+    <ol>
+      <li>用路径 A 或 B 得到一个可播的 <code>rtsp://…</code></li>
+      <li><code>ffplay -rtsp_transport tcp …</code> 看到画面</li>
+      <li>（加分）把同一 URL 塞进你现有播放器的 open 路径，确认也能出画</li>
+    </ol>
+    <p>做完后在对话里回一句：用的是摄像头还是 MediaMTX、tcp 是否顺利。卡住把 <code>ffprobe</code> 报错贴过来。</p>
+
+    <h2>本课主源</h2>
+    <p>
+      <a href="https://ffmpeg.org/ffmpeg-protocols.html#rtsp"><strong>FFmpeg Protocols — RTSP</strong></a>
+      （精读 <code>rtsp_transport</code> 与 URL 语法）。
+      假流推送对照：
+      <a href="https://mediamtx.org/docs/publish/ffmpeg">MediaMTX Publish with FFmpeg</a>。
+    </p>
+
+    <div class="note">
+      不清楚就问我。下一课会在「已经能打开」的前提下，谈直播侧缓冲 / 延迟，以及暂停语义如何映射到停拉流。
+    </div>
+
+    <nav class="footer-nav">
+      上页：<a href="./0001-from-mp4-to-live-monitor.html">第 1 课</a>
+      · 参考：<a href="../reference/rtsp-open-checklist.html">打开一路 RTSP</a>
+      · <a href="../reference/live-vs-vod-pipeline.html">点播 vs 实时</a>
+    </nav>
+  </main>
+  <script type="module" src="../assets/quiz.js"></script>
+</body>
+</html>

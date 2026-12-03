@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>参考：打开一路 RTSP</title>
+  <link rel="stylesheet" href="../assets/lesson.css" />
+</head>
+<body>
+  <main class="wrap">
+    <p class="kicker">Reference</p>
+    <h1>打开一路 RTSP</h1>
+    <p class="lede">桌面验证与 C++ 改输入时的对照清单。</p>
+
+    <h2>URL 形态</h2>
+    <p class="mono">rtsp://hostname[:port]/path</p>
+    <p class="cite">来源：<a href="https://ffmpeg.org/ffmpeg-protocols.html#rtsp">FFmpeg Protocols — RTSP</a></p>
+
+    <h2>先用命令行验证（推荐顺序）</h2>
+    <ol>
+      <li><code>ffprobe -rtsp_transport tcp "rtsp://…"</code> — 能否读到流信息</li>
+      <li><code>ffplay -rtsp_transport tcp "rtsp://…"</code> — 能否出画面</li>
+      <li>再把同一 URL / 同一选项搬进你的 C++ 播放器</li>
+    </ol>
+
+    <h2>无摄像头时：本地假流</h2>
+    <ol>
+      <li>起 MediaMTX（监听常见端口 <code>8554</code>）</li>
+      <li>FFmpeg 推流：<code>ffmpeg -re -stream_loop -1 -i file.mp4 -c copy -f rtsp rtsp://localhost:8554/mystream</code></li>
+      <li>播放：<code>ffplay -rtsp_transport tcp rtsp://localhost:8554/mystream</code></li>
+    </ol>
+    <p class="cite">推流示例见 <a href="https://mediamtx.org/docs/publish/ffmpeg">MediaMTX — Publish with FFmpeg</a>；Docker 起服见 <a href="https://mediamtx.org/docs/kickoff/install">Install</a>。</p>
+
+    <h2>C++：选项进字典，再 open</h2>
+    <pre class="step" style="white-space:pre-wrap">AVDictionary *opts = nullptr;
+av_dict_set(&amp;opts, "rtsp_transport", "tcp", 0);
+// 可选：压输入分析缓冲（直播取向）
+av_dict_set(&amp;opts, "fflags", "nobuffer", 0);
+
+AVFormatContext *fmt = nullptr;
+int ret = avformat_open_input(&amp;fmt, url, nullptr, &amp;opts);
+av_dict_free(&amp;opts);</pre>
+    <p>网络输入前通常需要 <code>avformat_network_init()</code>（进程内一次即可）。</p>
+
+    <h2>tcp vs udp（记权衡）</h2>
+    <ul>
+      <li><strong>tcp</strong>：RTP 交织在 RTSP 控制通道里，穿防火墙更常见，排障首选</li>
+      <li><strong>udp</strong>：往往更利低延迟，但丢包/NAT 更折腾</li>
+    </ul>
+  </main>
+</body>
+</html>

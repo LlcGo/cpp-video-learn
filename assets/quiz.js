@@ -1,11 +1,19 @@
 /**
  * Equal-length multiple choice quiz helper.
- * Each option button needs data-correct="true|false".
+ * Optional: data-ok / data-bad on the quiz root for custom feedback.
  */
 export function mountQuiz(root) {
-  if (!root) return;
+  if (!root || root.dataset.mounted === "1") return;
+  root.dataset.mounted = "1";
+
   const feedback = root.querySelector(".feedback");
   const buttons = [...root.querySelectorAll("button[data-correct]")];
+  const okText =
+    root.dataset.ok ||
+    "正确。";
+  const badText =
+    root.dataset.bad ||
+    "再想一下，然后重读本课对应小节。";
 
   buttons.forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -15,9 +23,7 @@ export function mountQuiz(root) {
         if (b.dataset.correct === "true") b.style.borderColor = "#0b6e4f";
       });
       if (feedback) {
-        feedback.textContent = ok
-          ? "正确：监控实时看，优先「赶最新画面」，而不是像点播那样堆缓冲求丝滑。"
-          : "再想一下：实时监控和本地 MP4 点播，对「旧画面」的态度相反。";
+        feedback.textContent = ok ? okText : badText;
         feedback.style.color = ok ? "#0b6e4f" : "#8a4b08";
       }
     });
